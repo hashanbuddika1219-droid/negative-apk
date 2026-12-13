@@ -30,4 +30,9 @@ val copyHtml = tasks.register<Copy>("copyHtml") {
     from(rootProject.file("index.html"))
     into(layout.projectDirectory.dir("src/main/assets"))
 }
-tasks.named("preBuild") { dependsOn(copyHtml) }
+val copyIcon = tasks.register<Copy>("copyIcon") {
+    from(rootProject.file("icon.png"))
+    into(layout.projectDirectory.dir("src/main/res/drawable-nodpi"))
+    rename { "app_icon.png" }
+}
+tasks.named("preBuild") { dependsOn(copyHtml, copyIcon) }
