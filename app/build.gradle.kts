@@ -24,4 +24,10 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.06.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.0")
+    implementation("androidx.webkit:webkit:1.11.0")
 }
+val copyHtml = tasks.register<Copy>("copyHtml") {
+    from(rootProject.file("index.html"))
+    into(layout.projectDirectory.dir("src/main/assets"))
+}
+tasks.named("preBuild") { dependsOn(copyHtml) }
