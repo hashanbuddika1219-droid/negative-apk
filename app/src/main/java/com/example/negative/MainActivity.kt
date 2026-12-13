@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
 
         val loader = WebViewAssetLoader.Builder()
             .setDomain(host)
-            .addPathHandler("/New-si-seet/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/negative-apk/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
         web.settings.javaScriptEnabled = true
@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        web.loadUrl("https://$host/New-si-seet/index.html")
+        web.loadUrl("https://$host/negative-apk/index.html")
     }
 
     private fun useBundled(view: WebView, url: Uri) {
