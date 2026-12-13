@@ -20,6 +20,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     private val host = "hashanbuddika1219-droid.github.io"
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    @Volatile private var offline = false
 
     private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
@@ -45,8 +46,17 @@ class MainActivity : ComponentActivity() {
         web.addJavascriptInterface(Saver(), "AndroidSave")
 
         web.webViewClient = object : WebViewClient() {
+            // Online: website එකෙන් load වෙනවා. Offline: APK එක ඇතුළේ තියෙන copy එක.
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                loader.shouldInterceptRequest(request.url)
+                if (offline) loader.shouldInterceptRequest(request.url) else null
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) useBundled(view, request.url)
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                if (request.isForMainFrame) useBundled(view, request.url)
+            }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame || request.url.host == host) return false
@@ -111,6 +121,12 @@ class MainActivity : ComponentActivity() {
         }
 
         web.loadUrl("https://$host/New-si-seet/index.html")
+    }
+
+    private fun useBundled(view: WebView, url: Uri) {
+        if (offline) return
+        offline = true
+        view.loadUrl(url.toString())
     }
 
     private fun toast(text: String) = runOnUiThread {
