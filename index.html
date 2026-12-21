@@ -589,6 +589,24 @@ async function xlCalc(z){
   z.file(f.name,x.replace(/<c:(numRef|strRef)>\s*<c:f>([^<]*)<\/c:f>/g,(all,kind,ref)=>{let l;try{const a=xlParse(xlUn(ref));if(a.k!=="r"||!S[a.sh])return all;l=B.cells(a,a.sh,0,0)}catch(e){return all}
    const isN=kind==="numRef",tag=isN?"numCache":"strCache",pts=l.map((v,i)=>{if(v===null||v===""||xlE(v))return"";if(isN&&!isFinite(+v))return"";return`<c:pt idx="${i}"><c:v>${XE(String(isN?+v:v))}</c:v></c:pt>`}).join("");
    return all+`<c:${tag}>${isN?"<c:formatCode>General</c:formatCode>":""}<c:ptCount val="${l.length}"/>${pts}</c:${tag}>`}))}}
+// ▼▼ S1 report එකේ අඩුපාඩු හදනවා (data නැති විට #DIV/0!, pie chart, 3rd shift එකේ හිස් කොටස) ▼▼
+function sicFix(s1,which){
+ const fx=(ref,f)=>{const c=s1.cell(ref),s=/\ss="(\d+)"/.exec(c.a);c.a=` r="${ref}"`+(s?` s="${s[1]}"`:"");c.i=`<f>${XE(f)}</f>`};
+ const none=(r,f)=>`IF(COUNT(${r})=0,"",${f})`;
+ [[10,7,9],[22,11,21],[46,43,45],[58,47,57]].forEach(([t,a,b])=>{const R=`H${a}:H${b}`;
+  fx("H"+t,none(R,`AVERAGE(${R})`));fx("I"+t,none(R,`SUM(I${a}:I${b})/(COUNT(${R})*8*60)`));fx("J"+t,none(R,`1-H${t}-SUM(I${t})`))});
+ ["H","I","J"].forEach(c=>{fx(c+"23",none(`${c}10,${c}22`,`AVERAGE(${c}10,${c}22)`));fx(c+"59",none(`${c}46,${c}58`,`AVERAGE(${c}46,${c}58)`));fx(c+"79",none(`${c}23,${c}59`,`AVERAGE(${c}23,${c}59)`))});
+ fx("I45",`IF('PT3'!AS$31=0,"",SUM('PT3'!AC$18:AS$29))`);
+ s1.head=s1.head.replace(/<col\b[^>]*\/>/g,t=>{const a=+/\bmin="(\d+)"/.exec(t)[1],b=+/\bmax="(\d+)"/.exec(t)[1];return a===5&&b===5?t.replace(/\bwidth="[^"]*"/,'width="36"'):t});
+ s1.rows.forEach(row=>row.cells.forEach(c=>{if(c.col<40)return;const m=/^<f\b([^>]*[^>\/])?>([^<]*)<\/f>/.exec(c.i);if(m&&!/^IFERROR|\[|#REF/.test(m[2])&&/AVERAGE|\//.test(m[2]))c.i=`<f${m[1]||""}>IFERROR(${m[2]},&quot;&quot;)</f>`}));
+ if(which==="B"){s1.set("C3","10 PM - 6 AM");s1.set("B6","NIGHT SHIFT");for(let r=40;r<=75;r++){s1.cell("A"+r);const row=s1.rm[r];row.a=row.a.replace(/\shidden="[^"]*"/,"")+' hidden="1"'}
+  ["H79","I79","J79"].forEach(ref=>{const c=ref[0];fx(ref,none(c+"23",c+"23"))})}}
+async function sicCharts(z,which){
+ if(which==="B"){const f="xl/drawings/drawing1.xml",d=await z.file(f).async("string");z.file(f,d.replace(/<xdr:twoCellAnchor\b[\s\S]*?<\/xdr:twoCellAnchor>/g,a=>/r:id="rId[34]"/.test(a)?"":a))}
+ for(const f of z.file(/^xl\/charts\/chart\d+\.xml$/)){let t=await f.async("string");const n=+/chart(\d+)\.xml/.exec(f.name)[1];
+  if(n===6)t=t.replace("Night Shift Downtime by Category","Overall Downtime by Category");
+  if(which==="B")t=t.replace("Day Shift Performance","Night Shift Performance").replace("Day Shift Downtime","Night Shift Downtime");
+  z.file(f.name,t)}}
 async function sicBuild(tpl,byM,d,which){
  const z=await JSZip.loadAsync(tpl,{base64:true}),rls=await z.file("xl/_rels/workbook.xml.rels").async("string");let wbx=await z.file("xl/workbook.xml").async("string");
  const rid={},path={};rls.replace(/<Relationship\b[^>]*>/g,t=>{const i=/\bId="([^"]+)"/.exec(t),g=/\bTarget="([^"]+)"/.exec(t);if(i&&g)rid[i[1]]=g[1].replace(/^\/?(xl\/)?/,"");return t});
@@ -612,11 +630,13 @@ async function sicBuild(tpl,byM,d,which){
  const s1=await ed("S1"),dd=d.split("-");s1.set("O2",dd[2]+"."+dd[1]+"."+dd[0]);
  blocks.forEach(b=>{const off=b[0]===1?36:0;for(const nm of SICM){const x=byM[nm],op=(x&&x.sh&&x.sh[b[0]]&&x.sh[b[0]].p)||"";s1.set("E"+(SICR[nm]+off),op)}});
  {const r79=s1.rm[79];if(r79)r79.cells.forEach(c=>{if(c.col>=11&&c.col<=49)c.i=c.i.replace(/SUM\(([A-Z]+)22,([A-Z]+)58\)/g,"SUM($123,$259)")})}
+ sicFix(s1,which);
  z.file(path["S1"],s1.out());
  const s2=await ed("Sheet2");SIC2.forEach((nm,i)=>blocks.forEach(b=>{const v=tot[nm]&&tot[nm][b[0]];s2.set(["C","D","E"][b[0]]+(3+i),v>0?v:"")}));z.file(path["Sheet2"],s2.out());
  for(const n of Object.keys(path)){if(n==="S1"||n==="Sheet2"||SICM.includes(n))continue;const e=await ed(n);z.file(path[n],e.out())}
  for(const f of z.file(/^xl\/charts\/chart\d+\.xml$/)){const t=(await f.async("string")).replace(/\$K\$22:\$AW\$22/g,"$K$23:$AW$23").replace(/\$K\$58:\$AW\$58/g,"$K$59:$AW$59").replace(/\$H\$22:\$J\$22/g,"$H$23:$J$23").replace(/\$H\$58:\$J\$58/g,"$H$59:$J$59");z.file(f.name,t.replace(/<c:numCache>[\s\S]*?<\/c:numCache>/g,"").replace(/<c:strCache>[\s\S]*?<\/c:strCache>/g,""))}
  wbx=wbx.replace(/<calcPr[^>]*\/>/,'<calcPr calcId="191029" fullCalcOnLoad="1"/>');z.file("xl/workbook.xml",wbx);
+ await sicCharts(z,which);
  try{await xlCalc(z)}catch(e){console.error(e);toast("⚠ Excel අගයන් ගණනය කරන්න බැරි වුණා")}
  return z.generateAsync({type:"uint8array",compression:"DEFLATE"})}
 async function xfSend(fl,mime){
@@ -632,8 +652,8 @@ async function sicRun(a,b){
  const days={},unm=new Set();pg.forEach(x=>{const n=sicN(x.machine);if(!SICM.includes(n)){unm.add(x.machine);return}const dm=days[x.date]=days[x.date]||{};if(dm[n]&&FIXED.includes(dm[n].machine)&&!FIXED.includes(x.machine))return;dm[n]=x});
  const out=[],ds=Object.keys(days).sort();
  for(const d of ds){const byM=days[d],xs=Object.values(byM),st=d.split("-").reverse().join("_");
-  out.push({n:"SIC_TB_1st & 2nd shift_"+st+".xlsx",p:d,d:await sicBuild(XT_A,byM,d,"A")});
-  out.push({n:"SIC_TB_3rd shift_"+st+".xlsx",p:d,d:await sicBuild(XT_B,byM,d,"B")})}
+  if(xs.some(x=>xfShift(x,0)||xfShift(x,1)))out.push({n:"SIC_TB_1st & 2nd shift_"+st+".xlsx",p:d,d:await sicBuild(XT_A,byM,d,"A")});
+  if(xs.some(x=>xfShift(x,2)))out.push({n:"SIC_TB_3rd shift_"+st+".xlsx",p:d,d:await sicBuild(XT_B,byM,d,"B")})}
  if(!out.length){toast("Template එකේ මැෂින් වලට data නැහැ");return}
  if(unm.size)toast("Template එකේ නැති මැෂින්: "+[...unm].join(", "));
  if(ds.length>1){const z=new JSZip();out.forEach(o=>z.file(o.p+"/"+o.n,o.d));const zb=await z.generateAsync({type:"uint8array",compression:"DEFLATE"});await xfSend([{n:"SIC_TB_"+a+"_to_"+b+".zip",d:zb}],"application/zip")}
